@@ -1,0 +1,71 @@
+name: Branded Installer
+
+on:
+  workflow_run:
+    workflows: ["Flutter Tag Build"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (ex.: 1.5.5-1)"
+        required: true
+      brand:
+        description: "Brand"
+        required: false
+        default: "InforDesk"
+
+permissions:
+  contents: write
+
+jobs:
+  branded-installer:
+    # Other platforms may fail in the tag build; only the Windows asset matters here
+    if: >-
+      github.repository == 'infordoc/rustdesk' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push')
+    runs-on: windows-2022
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.head_branch }}
+      BRAND: ${{ github.event_name == 'workflow_dispatch' && inputs.brand || 'InforDesk' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install brotli pynacl
+
+      - name: Download base installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path base -Force | Out-Null
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p 'rustdesk-*-x86_64.exe' -D base
+          $exe = Get-ChildItem base -Filter 'rustdesk-*-x86_64.exe' | Select-Object -First 1
+          if (-not $exe) { throw "Release $env:TAG has no rustdesk-*-x86_64.exe" }
+          "BASE_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+
+      - name: Build branded installer
+        shell: pwsh
+        env:
+          SIGNING_SEED: ${{ secrets.INFORDOC_SIGNING_SEED }}
+        run: |
+          if (-not $env:SIGNING_SEED) { throw "Secret INFORDOC_SIGNING_SEED is not set." }
+          $seed = Join-Path $env:RUNNER_TEMP 'seed.b64'
+          [IO.File]::WriteAllText($seed, $env:SIGNING_SEED)
+          try {
+            ./tools/New-BrandedInstaller.ps1 -Brand $env:BRAND -SeedFile $seed -BaseExePath $env:BASE_EXE -ReleaseTag $env:TAG -OutputDir dist
+          }
+          finally {
+            Remove-Item -LiteralPath $seed -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload to release
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem dist -File | ForEach-Object { $_.FullName }
+          gh release upload $env:TAG -R $env:GITHUB_REPOSITORY @files --clobber
+          # Clients follow releases/latest, which skips prereleases
+          gh release edit $env:TAG -R $env:GITHUB_REPOSITORY --prerelease=false --latest

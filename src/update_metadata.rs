@@ -169,6 +169,50 @@ pub(crate) fn verify_update_metadata(
     )
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const CUSTOM_UPDATE_KEY_ID: &str = "custom-ed25519";
+
+/// Verifies metadata signed with a custom client's own key, the `update-key` of its custom.txt.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) fn verify_custom_update_metadata(
+    metadata_bytes: &[u8],
+    signature_bytes: &[u8],
+    requirements: UpdateMetadataRequirements<'_>,
+    package_id: &str,
+    public_key: [u8; 32],
+) -> ResultType<VerifiedUpdateArtifact> {
+    let trusted_keys = [TrustedUpdateKey {
+        key_id: CUSTOM_UPDATE_KEY_ID,
+        algorithm: SIGNATURE_ALGORITHM,
+        public_key,
+    }];
+    verify_update_metadata_with_options(
+        metadata_bytes,
+        signature_bytes,
+        VerificationOptions {
+            requirements: MetadataRequirements {
+                expected_version: requirements.expected_version,
+                expected_release_id: requirements.expected_release_id,
+                artifact: requirements.artifact,
+            },
+            expected_package_id: package_id,
+            artifact_url_policy: ArtifactUrlPolicy::ExactPrefix(
+                requirements.expected_artifact_url_prefix,
+            ),
+            trusted_keys: &trusted_keys,
+        },
+    )
+}
+
+/// The release a metadata file names, read before its signature is checked so the caller knows
+/// which release to verify it against.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) fn metadata_release_id(metadata_bytes: &[u8]) -> ResultType<String> {
+    let metadata: UpdateMetadata =
+        serde_json::from_slice(metadata_bytes).context("invalid update metadata JSON")?;
+    Ok(metadata.release_id)
+}
+
 fn validate_signature_schema(signature: &UpdateSignature) -> ResultType<()> {
     if signature.schema_version != SIGNATURE_SCHEMA_VERSION {
         return Err(anyhow!("unsupported update signature schema version"));
