@@ -19,7 +19,7 @@ param(
     [string]$PythonExe = "python",
     [string]$RepoOwner = "infordoc",
     [string]$RepoName = "rustdesk",
-    [string]$ReleaseTag = "1.5.5-1",
+    [string]$ReleaseTag = "1.5.5-2",
     [string]$AssetName = "rustdesk-1.5.5-x86_64.exe",
     # Executavel base ja baixado; quando informado, nao baixa do release
     [string]$BaseExePath = "",
