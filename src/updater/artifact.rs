@@ -104,6 +104,9 @@ pub(super) fn verified_update_artifact_from_release_page_url(
     update_url: &str,
     query: &UpdateArtifactQuery<'_>,
 ) -> ResultType<VerifiedUpdateArtifact> {
+    if let Some(channel) = super::custom_channel::channel() {
+        return super::custom_channel::verified_artifact(&channel, update_url, query);
+    }
     let release_id = release_id_from_update_url(update_url)?;
     let display_version = display_version_from_release_id(&release_id)?;
     let expected_artifact_url_prefix =
@@ -121,7 +124,7 @@ pub(super) fn verified_update_artifact_from_release_page_url(
     crate::update_metadata::verify_update_metadata(&metadata_bytes, &signature_bytes, requirements)
 }
 
-fn fetch_update_sidecar_bytes(url: &str) -> ResultType<Vec<u8>> {
+pub(super) fn fetch_update_sidecar_bytes(url: &str) -> ResultType<Vec<u8>> {
     let client = create_http_client_with_url_strict(url)?;
     let mut response = client
         .get(url)
@@ -177,8 +180,8 @@ pub fn get_update_download_file_from_url(url: &str) -> Option<PathBuf> {
     let tag = segments.next()?;
     let filename = segments.next()?;
 
-    if owner != "rustdesk"
-        || repo != "rustdesk"
+    if !((owner == "rustdesk" && repo == "rustdesk")
+        || super::custom_channel::is_channel_repo(owner, repo))
         || releases != "releases"
         || download != "download"
         || tag.is_empty()
