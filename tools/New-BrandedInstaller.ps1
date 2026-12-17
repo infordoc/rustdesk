@@ -1,4 +1,4 @@
-<#
+﻿<#
 Gera o instalador da marca a partir do executavel do release do fork, com o pacote RDPKG injetado:
 custom.txt assinado (servidor, opcoes e canal de atualizacao), executavel interno <Brand>.exe,
 release.txt e printer_driver_adapter.dll vazio.
@@ -19,7 +19,7 @@ param(
     [string]$PythonExe = "python",
     [string]$RepoOwner = "infordoc",
     [string]$RepoName = "rustdesk",
-    [string]$ReleaseTag = "1.5.5-2",
+    [string]$ReleaseTag = "1.5.5-3",
     [string]$AssetName = "rustdesk-1.5.5-x86_64.exe",
     # Executavel base ja baixado; quando informado, nao baixa do release
     [string]$BaseExePath = "",
